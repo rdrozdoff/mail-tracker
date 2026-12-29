@@ -17,11 +17,9 @@ output "account_id" {
   value = data.aws_caller_identity.current.account_id
 }
 
-# Package JavaScript Lambda source code
-data "archive_file" "lambda_zip" {
-  type        = "zip"
-  source_file = "${path.module}/lambda/index.mjs"
-  output_path = "${path.module}/lambda/index.zip"
+# Package Rust Lambda source code
+locals {
+  zip_path = "${path.module}/../target/lambda/${var.project_name}/bootstrap.zip"
 }
 
 # IAM role and basic CloudWatch logging for Lambda
@@ -50,16 +48,19 @@ resource "aws_cloudwatch_log_group" "lambda" {
   retention_in_days = var.log_retention_days
 }
 
-# Lambda Function (Node.js)
+# Lambda Function (Rust)
 resource "aws_lambda_function" "api_handler" {
   function_name    = "${var.project_name}-fn"
-  role             = aws_iam_role.lambda_exec.arn
-  runtime          = "nodejs16.x"
-  handler          = "index.handler"
-  filename         = data.archive_file.lambda_zip.output_path
-  source_code_hash = data.archive_file.lambda_zip.output_base64sha256
-  timeout          = 15
-  memory_size      = 256
+  role          = aws_iam_role.lambda_exec.arn
+  runtime       = "provided.al2023"
+  handler       = "bootstrap"
+  architectures = ["x86_64"]
+
+  filename         = local.zip_path
+  source_code_hash = filebase64sha256(local.zip_path)
+
+  memory_size = 256
+  timeout     = 15
 
   depends_on = [
     aws_iam_role_policy_attachment.lambda_logs,
